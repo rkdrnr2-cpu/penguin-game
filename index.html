@@ -17,6 +17,16 @@
 .mpbtn:disabled{opacity:.45;cursor:default}
 #rank{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));font-size:13px;text-align:right;pointer-events:none;display:none}
 #rank.on{display:block}
+/* 오른쪽 아래 위치 게이지: 위에 있을수록 앞 */
+#race{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:136px;height:min(230px,34vh);pointer-events:none;display:none}
+#race.on{display:block}
+#race .bar{position:absolute;right:6px;top:0;bottom:0;width:10px;border-radius:6px;background:linear-gradient(var(--sun),var(--aqua));border:2px solid var(--panel)}
+#race .flag{position:absolute;right:2px;top:-24px;font-size:16px}
+#race .mark{position:absolute;right:1px;display:flex;align-items:center;gap:5px;transform:translateY(50%);white-space:nowrap;transition:bottom .25s linear}
+#race .mark span{background:var(--panel);border-radius:9px;padding:1px 7px;font-size:12px}
+#race .mark i{width:20px;height:20px;border-radius:50%;border:3px solid #fff}
+#race .me span{color:var(--sun);font-size:14px}
+#race .dead{opacity:.55}
 #rank div,#oRank div{margin-bottom:3px}
 #rank div{background:var(--panel);border-radius:9px;padding:3px 9px}
 #rank .me,#oRank .me{color:var(--sun)}
@@ -76,6 +86,7 @@ p{font-size:15px;line-height:1.55;margin:4px 0}
 <div id="gaugeWrap"><div id="gauge"><div id="fill"></div></div><div id="gaugeLabel">연속 물고기 0 / 20</div></div>
 <div id="banner" aria-live="polite"></div>
 <div id="rank"></div>
+<div id="race" aria-hidden="true"><div class="flag">🏁</div><div class="bar"></div></div>
 <div class="screen on" id="start"><div class="card">
   <h1>북극 펭귄 대질주</h1>
   <p>빙판길을 달려 가장 먼 기록을 세워 보세요.<br>물고기 20마리를 <b>놓치지 않고</b> 먹으면 <b>거대 펭귄</b>이 됩니다!</p>
@@ -877,13 +888,36 @@ function updGhosts(dt){
   for(const id of [...ghosts.keys()])if(!live.has(id))dropGhost(id);
 }
 function drawRank(){
-  const rows=[...ghosts.values()].map(o=>({n:o.name,d:o.dist,dead:o.st==='dead'}));
+  const rows=[...ghosts.entries()].map(([id,o])=>({id,n:o.name,d:o.dist,dead:o.st==='dead'}));
   const racing=!!S.rid&&rows.length>0&&S.mode!=='menu';
   if(racing)rows.push({n:nick,d:S.dist,dead:S.mode==='dying'||S.mode==='over',me:true});
   rows.sort((a,b)=>b.d-a.d);
-  const fill=box=>{box.textContent='';if(racing)rows.forEach((r,i)=>{const e=document.createElement('div');if(r.me)e.className='me';e.textContent=`${i+1}위 ${r.n} ${Math.floor(r.d)}m${r.dead?' · 탈락':''}`;box.appendChild(e);});};
+  const fill=box=>{box.textContent='';if(racing)rows.forEach((r,i)=>{const e=document.createElement('div');if(r.me)e.className='me';e.textContent=`${['🥇','🥈','🥉'][i]||''} ${i+1}위 ${r.n}${r.me?'(나)':''} ${Math.floor(r.d)}m${r.dead?' · 탈락':''}`;box.appendChild(e);});};
   fill($('rank'));fill($('oRank'));
+  drawRace(rows,racing&&S.mode!=='over');
   $('rank').classList.toggle('on',racing&&S.mode!=='over');
+}
+/* 위치 게이지: 점 하나가 펭귄 한 마리 */
+const DOTS=['#ff6fae','#4fe0d0','#8a5cf0','#3ecf6a','#ff9a1f','#3db8ff','#ff5a4d'];
+const marks=new Map();
+function drawRace(rows,show){
+  const box=$('race');box.classList.toggle('on',show);
+  if(!show){for(const m of marks.values())m.remove();marks.clear();return;}
+  const ds=rows.map(r=>r.d), lo=Math.min(...ds), hi=Math.max(...ds), span=Math.max(hi-lo,60), mid=(lo+hi)/2, h=box.clientHeight;
+  const friends=[...ghosts.keys()], live=new Set();
+  let floor=-99;
+  for(const r of rows.slice().sort((a,b)=>a.d-b.d)){ /* 뒤에서부터 놓아 이름이 겹치지 않게 */
+    const id=r.me?'me':r.id;live.add(id);
+    let m=marks.get(id);
+    if(!m){m=document.createElement('div');m.append(document.createElement('span'),document.createElement('i'));box.appendChild(m);marks.set(id,m);}
+    m.className='mark'+(r.me?' me':'')+(r.dead?' dead':'');
+    const gap=Math.round(r.d-S.dist);
+    m.firstChild.textContent=r.me?'나':`${r.dead?'💥 ':''}${r.n} ${gap>0?'+':''}${gap}m`;
+    m.lastChild.style.background=r.me?'#ffc43d':DOTS[friends.indexOf(r.id)%DOTS.length];
+    const y=Math.min(h,Math.max(floor+21,(.5+(r.d-mid)/span)*h));floor=y;
+    m.style.bottom=y+'px';
+  }
+  for(const [id,m] of marks)if(!live.has(id)){m.remove();marks.delete(id);}
 }
 function updRace(dt){
   if(S.mode==='count'){
